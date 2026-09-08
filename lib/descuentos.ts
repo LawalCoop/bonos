@@ -155,10 +155,16 @@ export async function calcularDescuentos(
     throw new Error("Usuario no encontrado");
   }
 
-  // Obtener todas las reglas de descuento activas, ordenadas por prioridad
+  // Obtener las reglas de descuento activas que aplican a ESTE evento,
+  // ordenadas por prioridad. Un descuento sin eventos asociados es global
+  // y aplica a todos; si tiene eventos, solo aplica a esos.
   const reglasDescuento = await prisma.descuento.findMany({
     where: {
       activo: true,
+      OR: [
+        { eventos: { none: {} } },
+        { eventos: { some: { id: eventoId } } },
+      ],
     },
     include: {
       organizacion: true,

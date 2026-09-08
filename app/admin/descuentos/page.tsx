@@ -37,6 +37,14 @@ interface Descuento {
     id: string;
     nombre: string;
   } | null;
+  eventos: EventoResumen[];
+}
+
+interface EventoResumen {
+  id: string;
+  nombre: string;
+  slug: string;
+  fecha: string;
 }
 
 interface FormData {
@@ -51,11 +59,13 @@ interface FormData {
   vecesVistoMinimo: string;
   comprasMesMinimo: string;
   organizacionId: string;
+  eventoIds: string[];
 }
 
 export default function DescuentosPage() {
   const [descuentos, setDescuentos] = useState<Descuento[]>([]);
   const [organizaciones, setOrganizaciones] = useState<any[]>([]);
+  const [eventos, setEventos] = useState<EventoResumen[]>([]);
   const [loading, setLoading] = useState(true);
   const [editando, setEditando] = useState<string | null>(null);
   const [creando, setCreando] = useState(false);
@@ -73,11 +83,13 @@ export default function DescuentosPage() {
     vecesVistoMinimo: "",
     comprasMesMinimo: "",
     organizacionId: "",
+    eventoIds: [],
   });
 
   useEffect(() => {
     fetchDescuentos();
     fetchOrganizaciones();
+    fetchEventos();
   }, []);
 
   const fetchDescuentos = async () => {
@@ -92,6 +104,16 @@ export default function DescuentosPage() {
       console.error("Error fetching descuentos:", error);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const fetchEventos = async () => {
+    try {
+      const res = await fetch("/api/admin/eventos");
+      const data = await res.json();
+      if (res.ok) setEventos(Array.isArray(data) ? data : data.eventos || []);
+    } catch (error) {
+      console.error("Error fetching eventos:", error);
     }
   };
 
@@ -122,6 +144,7 @@ export default function DescuentosPage() {
       vecesVistoMinimo: "",
       comprasMesMinimo: "",
       organizacionId: "",
+      eventoIds: [],
     });
   };
 
@@ -140,6 +163,7 @@ export default function DescuentosPage() {
       vecesVistoMinimo: descuento.vecesVistoMinimo?.toString() || "",
       comprasMesMinimo: descuento.comprasMesMinimo?.toString() || "",
       organizacionId: descuento.organizacionId || "",
+      eventoIds: descuento.eventos?.map((e) => e.id) || [],
     });
   };
 
@@ -177,6 +201,7 @@ export default function DescuentosPage() {
             ? parseInt(formData.comprasMesMinimo)
             : null,
           organizacionId: formData.organizacionId || null,
+          eventoIds: formData.eventoIds,
         }),
       });
 
@@ -447,6 +472,72 @@ export default function DescuentosPage() {
                 </div>
               )}
 
+              <div className="border-t border-gray-200 dark:border-gray-800 pt-4">
+                <Label>Eventos donde aplica</Label>
+                <p className="text-sm text-gray-500 dark:text-gray-400 mb-3">
+                  Si no seleccionás ninguno, el descuento aplica a{" "}
+                  <strong>todos los eventos</strong>. Si elegís uno o más, aplica
+                  solamente a esos.
+                </p>
+
+                {formData.eventoIds.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setFormData({ ...formData, eventoIds: [] })}
+                    className="text-sm text-pink-600 dark:text-pink-400 hover:underline mb-2"
+                  >
+                    Quitar todos (volver a global)
+                  </button>
+                )}
+
+                <div className="max-h-56 overflow-y-auto rounded-md border border-gray-300 dark:border-gray-700 divide-y divide-gray-200 dark:divide-gray-800">
+                  {eventos.length === 0 && (
+                    <p className="p-3 text-sm text-gray-500">
+                      No hay eventos cargados.
+                    </p>
+                  )}
+                  {eventos.map((ev) => {
+                    const marcado = formData.eventoIds.includes(ev.id);
+                    return (
+                      <label
+                        key={ev.id}
+                        className="flex items-center gap-3 p-3 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-900"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={marcado}
+                          onChange={() =>
+                            setFormData({
+                              ...formData,
+                              eventoIds: marcado
+                                ? formData.eventoIds.filter((id) => id !== ev.id)
+                                : [...formData.eventoIds, ev.id],
+                            })
+                          }
+                          className="w-4 h-4 rounded"
+                        />
+                        <span className="flex-1">
+                          <span className="block">{ev.nombre}</span>
+                          <span className="block text-xs text-gray-500">
+                            {new Date(ev.fecha).toLocaleDateString("es-AR", {
+                              day: "2-digit",
+                              month: "short",
+                              year: "numeric",
+                            })}
+                          </span>
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+
+                <p className="text-sm mt-2 text-gray-600 dark:text-gray-400">
+                  {formData.eventoIds.length === 0
+                    ? "Aplica a todos los eventos"
+                    : `Aplica a ${formData.eventoIds.length} evento${formData.eventoIds.length === 1 ? "" : "s"}`}
+                </p>
+              </div>
+
               <div className="flex items-center gap-4">
                 <label className="flex items-center gap-2 cursor-pointer">
                   <input
@@ -534,12 +625,30 @@ export default function DescuentosPage() {
                           {!descuento.activo && (
                             <Badge variant="destructive">Inactivo</Badge>
                           )}
+                          {descuento.eventos && descuento.eventos.length > 0 ? (
+                            <Badge
+                              variant="outline"
+                              className="border-pink-400 text-pink-600 dark:text-pink-400"
+                              title={descuento.eventos.map((e) => e.nombre).join(", ")}
+                            >
+                              {descuento.eventos.length} evento
+                              {descuento.eventos.length === 1 ? "" : "s"}
+                            </Badge>
+                          ) : (
+                            <Badge variant="secondary">Todos los eventos</Badge>
+                          )}
                         </div>
                       </div>
 
                       {descuento.descripcion && (
                         <p className="text-xs md:text-sm text-gray-600 dark:text-gray-400 mb-2">
                           {descuento.descripcion}
+                        </p>
+                      )}
+
+                      {descuento.eventos && descuento.eventos.length > 0 && (
+                        <p className="text-xs text-gray-500 dark:text-gray-400 mb-2">
+                          Aplica en: {descuento.eventos.map((e) => e.nombre).join(", ")}
                         </p>
                       )}
 

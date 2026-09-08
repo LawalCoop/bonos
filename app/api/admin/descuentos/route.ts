@@ -22,6 +22,10 @@ export async function GET() {
             nombre: true,
           },
         },
+        eventos: {
+          select: { id: true, nombre: true, slug: true, fecha: true },
+          orderBy: { fecha: "desc" },
+        },
       },
       orderBy: {
         prioridad: "asc",
@@ -60,6 +64,7 @@ export async function POST(request: Request) {
       vecesVistoMinimo,
       comprasMesMinimo,
       organizacionId,
+      eventoIds,
     } = body;
 
     // Validar campos requeridos
@@ -107,6 +112,10 @@ export async function POST(request: Request) {
         vecesVistoMinimo: vecesVistoMinimo ? parseInt(vecesVistoMinimo) : null,
         comprasMesMinimo: comprasMesMinimo ? parseInt(comprasMesMinimo) : null,
         organizacionId: organizacionId || null,
+        // Sin eventos el descuento es global. Con eventos aplica solo a esos.
+        ...(Array.isArray(eventoIds) && eventoIds.length > 0
+          ? { eventos: { connect: eventoIds.map((id: string) => ({ id })) } }
+          : {}),
       },
       include: {
         organizacion: {
@@ -114,6 +123,9 @@ export async function POST(request: Request) {
             id: true,
             nombre: true,
           },
+        },
+        eventos: {
+          select: { id: true, nombre: true, slug: true, fecha: true },
         },
       },
     });
