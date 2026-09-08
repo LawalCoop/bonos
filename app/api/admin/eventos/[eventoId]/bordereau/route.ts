@@ -245,24 +245,30 @@ export async function GET(
       0
     );
 
-    // PASO 1: ingresos netos, despues de gastos compartidos
     const totalGastosCompartidos = gastosCompartidosArtista + gastosCompartidosBayer;
     const ingresosNetosAntesDistribucion =
       totalRecaudadoParaDistribuir - totalGastosCompartidos;
 
-    // PASO 2: reparto segun los porcentajes del evento
+    // PASO 1: se reparte el total recaudado segun los porcentajes del evento.
     const porcentajeArtista = evento.porcentajeArtista || 70;
     const porcentajeBayer = evento.porcentajeBayer || 30;
 
-    const montoParaArtista = (ingresosNetosAntesDistribucion * porcentajeArtista) / 100;
-    const montoParaBayer = (ingresosNetosAntesDistribucion * porcentajeBayer) / 100;
+    const montoParaArtista = (totalRecaudadoParaDistribuir * porcentajeArtista) / 100;
+    const montoParaBayer = (totalRecaudadoParaDistribuir * porcentajeBayer) / 100;
 
-    // PASO 3: descuentos sobre lo que le corresponde a cada parte.
-    // Al artista se le resta lo que ya cobro por su cuenta; a la
-    // biblioteca, sus gastos exclusivos y lo que subsidio en descuentos.
-    const montoFinalArtista = montoParaArtista - externasCobradasPorArtista;
+    // PASO 2: cada parte descuenta lo suyo.
+    //
+    // Los gastos compartidos se descuentan DESPUES del reparto, cada uno con
+    // el porcentaje que se le asigno al gasto. Restandolos del pozo antes de
+    // repartir, ese porcentaje se perdia: el artista terminaba absorbiendo su
+    // porcentaje de reparto (70%) en vez del que figuraba en el gasto.
+    const montoFinalArtista =
+      montoParaArtista - gastosCompartidosArtista - externasCobradasPorArtista;
     const montoFinalBayer =
-      montoParaBayer - gastosNoCompartidosTotal - subsidioBiblioteca;
+      montoParaBayer -
+      gastosCompartidosBayer -
+      gastosNoCompartidosTotal -
+      subsidioBiblioteca;
 
     // Detalle linea por linea, para mostrarlo como un recibo en vez de
     // un numero final sin explicacion.
