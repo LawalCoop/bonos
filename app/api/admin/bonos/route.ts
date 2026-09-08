@@ -99,6 +99,7 @@ export async function POST(request: Request) {
           qrCode,
           eventoId: evento.id,
           usuarioId, // Asignar usuario si existe
+          precioLista: evento.precioBase,
           precioFinal: precioFinal / cantidad,
           descuentosAplicados: { descuentos: descuentosAplicados } as any,
           estado: "PAGADO",

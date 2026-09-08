@@ -31,6 +31,7 @@ export async function GET(
           },
           select: {
             id: true,
+            precioLista: true,
             precioFinal: true,
             descuentosAplicados: true,
             estado: true,
@@ -65,30 +66,63 @@ export async function GET(
       );
     }
 
-    // Calcular estadísticas de ventas externas
+    // ---- Ventas externas ----
+    // Entran al reparto como cualquier otra entrada del evento. Lo que
+    // cambia es quien tiene la plata: si la cobro el artista/productora,
+    // se le descuenta al liquidar; si la cobro la biblioteca, ya esta en
+    // caja. La comision de la plataforma se resta antes de repartir,
+    // porque nunca llego a entrar.
     const totalVentasExternas = evento.ventasExternas.reduce(
       (sum, venta) => sum + venta.cantidad,
       0
     );
-    const recaudadoVentasExternas = evento.ventasExternas.reduce(
+    const brutoVentasExternas = evento.ventasExternas.reduce(
       (sum, venta) => sum + venta.precio * venta.cantidad,
       0
     );
+    const comisionesPlataforma = evento.ventasExternas.reduce(
+      (sum, venta) => sum + (venta.comision || 0),
+      0
+    );
+    const recaudadoVentasExternas = brutoVentasExternas - comisionesPlataforma;
 
-    // Calcular estadísticas de ventas
+    const netoDeVenta = (v: (typeof evento.ventasExternas)[number]) =>
+      v.precio * v.cantidad - (v.comision || 0);
+
+    const externasCobradasPorArtista = evento.ventasExternas
+      .filter((v) => v.quienCobro !== "BIBLIOTECA")
+      .reduce((sum, v) => sum + netoDeVenta(v), 0);
+    const externasCobradasPorBiblioteca = evento.ventasExternas
+      .filter((v) => v.quienCobro === "BIBLIOTECA")
+      .reduce((sum, v) => sum + netoDeVenta(v), 0);
+
+    // ---- Bonos vendidos por la web ----
     const totalBonos = evento.bonos.length;
     const totalRecaudadoBonos = evento.bonos.reduce(
       (sum, bono) => sum + bono.precioFinal,
       0
     );
 
+    // Descuentos que la biblioteca decidio absorber ella sola. Al artista
+    // se le liquida como si esos bonos se hubieran vendido a precio de
+    // lista, y la diferencia sale del lado de la biblioteca.
+    const subsidioBiblioteca = evento.bonos.reduce((sum, bono) => {
+      const detalle = (bono.descuentosAplicados as any)?.descuentos;
+      if (!Array.isArray(detalle)) return sum;
+      return (
+        sum +
+        detalle
+          .filter((d: any) => d?.quienAsume === "BIBLIOTECA")
+          .reduce((s: number, d: any) => s + (Number(d?.monto) || 0), 0)
+      );
+    }, 0);
+
     // Total de entradas (para capacidad)
     const totalEntradasVendidas = totalBonos + totalVentasExternas;
 
-    // IMPORTANTE: Las ventas externas NO se incluyen en la distribución
-    // El dinero de ventas externas ya lo tiene el artista/productor
-    const totalRecaudadoParaDistribuir = totalRecaudadoBonos;
-    const totalRecaudadoGeneral = totalRecaudadoBonos + recaudadoVentasExternas;
+    const totalRecaudadoParaDistribuir =
+      totalRecaudadoBonos + recaudadoVentasExternas + subsidioBiblioteca;
+    const totalRecaudadoGeneral = totalRecaudadoBonos + brutoVentasExternas;
 
     // Calcular promedio de precio pagado (sobre todas las entradas)
     const precioPromedio = totalEntradasVendidas > 0 ? totalRecaudadoGeneral / totalEntradasVendidas : 0;
@@ -211,24 +245,55 @@ export async function GET(
       0
     );
 
-    // PASO 1: Calcular ingresos netos (después de gastos compartidos)
-    // SOLO se distribuye el dinero de bonos vendidos por La Bayer
+    // PASO 1: ingresos netos, despues de gastos compartidos
     const totalGastosCompartidos = gastosCompartidosArtista + gastosCompartidosBayer;
-    const ingresosNetosAntesDistribucion = totalRecaudadoParaDistribuir - totalGastosCompartidos;
+    const ingresosNetosAntesDistribucion =
+      totalRecaudadoParaDistribuir - totalGastosCompartidos;
 
-    // PASO 2: Distribución según porcentajes del evento
+    // PASO 2: reparto segun los porcentajes del evento
     const porcentajeArtista = evento.porcentajeArtista || 70;
     const porcentajeBayer = evento.porcentajeBayer || 30;
 
     const montoParaArtista = (ingresosNetosAntesDistribucion * porcentajeArtista) / 100;
     const montoParaBayer = (ingresosNetosAntesDistribucion * porcentajeBayer) / 100;
 
-    // PASO 3: Ajustes finales
-    // Artista: restar ventas externas (ya las cobró)
-    const montoFinalArtista = montoParaArtista - recaudadoVentasExternas;
+    // PASO 3: descuentos sobre lo que le corresponde a cada parte.
+    // Al artista se le resta lo que ya cobro por su cuenta; a la
+    // biblioteca, sus gastos exclusivos y lo que subsidio en descuentos.
+    const montoFinalArtista = montoParaArtista - externasCobradasPorArtista;
+    const montoFinalBayer =
+      montoParaBayer - gastosNoCompartidosTotal - subsidioBiblioteca;
 
-    // Bayer: restar gastos exclusivos
-    const montoFinalBayer = montoParaBayer - gastosNoCompartidosTotal;
+    // Detalle linea por linea, para mostrarlo como un recibo en vez de
+    // un numero final sin explicacion.
+    const detalleArtista = [
+      {
+        concepto: `Le corresponde (${porcentajeArtista}% de lo recaudado)`,
+        monto: montoParaArtista,
+      },
+      ...(gastosCompartidosArtista > 0
+        ? [{ concepto: "Gastos compartidos (su parte)", monto: -gastosCompartidosArtista }]
+        : []),
+      ...(externasCobradasPorArtista > 0
+        ? [{ concepto: "Ya cobrado en ventas externas", monto: -externasCobradasPorArtista }]
+        : []),
+    ];
+
+    const detalleBayer = [
+      {
+        concepto: `Le corresponde (${porcentajeBayer}% de lo recaudado)`,
+        monto: montoParaBayer,
+      },
+      ...(gastosCompartidosBayer > 0
+        ? [{ concepto: "Gastos compartidos (su parte)", monto: -gastosCompartidosBayer }]
+        : []),
+      ...(gastosNoCompartidosTotal > 0
+        ? [{ concepto: "Gastos exclusivos", monto: -gastosNoCompartidosTotal }]
+        : []),
+      ...(subsidioBiblioteca > 0
+        ? [{ concepto: "Descuentos asumidos por la biblioteca", monto: -subsidioBiblioteca }]
+        : []),
+    ];
 
     // Get objetivo if exists
     const eventoObjetivo = evento.objetivos[0];
@@ -264,6 +329,11 @@ export async function GET(
         totalRecaudadoGeneral: totalRecaudadoGeneral,
         totalRecaudadoBonos: totalRecaudadoBonos,
         totalRecaudadoVentasExternas: recaudadoVentasExternas,
+        brutoVentasExternas,
+        comisionesPlataforma,
+        externasCobradasPorArtista,
+        externasCobradasPorBiblioteca,
+        subsidioBiblioteca,
         precioBase: evento.precioBase,
         precioPromedio,
         precioEspecial: evento.precioEspecial,
@@ -324,13 +394,17 @@ export async function GET(
         artista: {
           porcentajeIngresos: porcentajeArtista,
           montoIngresos: montoParaArtista,
-          ventasExternasYaCobradas: recaudadoVentasExternas,
+          ventasExternasYaCobradas: externasCobradasPorArtista,
+          detalle: detalleArtista,
           montoFinal: montoFinalArtista,
         },
         bayer: {
           porcentajeIngresos: porcentajeBayer,
           montoIngresos: montoParaBayer,
           gastosExclusivos: gastosNoCompartidosTotal,
+          subsidioDescuentos: subsidioBiblioteca,
+          ventasExternasEnCaja: externasCobradasPorBiblioteca,
+          detalle: detalleBayer,
           montoFinal: montoFinalBayer,
         },
         gastosCompartidosTotal: totalGastosCompartidos,

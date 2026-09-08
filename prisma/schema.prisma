@@ -170,6 +170,10 @@ model Bono {
   usuarioId String?
   usuario   User? @relation(fields: [usuarioId], references: [id])
 
+  // Precio de lista al momento de la compra. Se guarda para que el
+  // bordereau siga siendo correcto aunque despues cambie el precio
+  // del evento.
+  precioLista         Float?
   precioFinal         Float
   descuentosAplicados Json  // JSON con breakdown de descuentos
 
@@ -206,6 +210,17 @@ model VentaExterna {
   // Datos de la venta
   precio      Float
   cantidad    Int @default(1)
+
+  // Por donde entro la venta
+  canal String @default("OTRO") // PLATAFORMA, PUERTA, TRANSFERENCIA, OTRO
+
+  // Comision que se queda la plataforma, en plata. Se descuenta del
+  // monto antes de repartir: no es plata que haya entrado al evento.
+  comision Float @default(0)
+
+  // Quien tiene efectivamente ese dinero. Define a quien se le descuenta
+  // al momento de liquidar.
+  quienCobro String @default("ARTISTA") // ARTISTA, BIBLIOTECA
 
   // Quien vendió/cargó
   vendidoPor String? // Nombre de quien vendió (artista, productora, etc)
@@ -271,6 +286,12 @@ model Descuento {
   // Tipo de descuento: NIVEL, VECES_VISTO_ARTISTA, SOCIO, ORGANIZACION, MULTIPLES_COMPRAS_MES
   tipo        String
   porcentaje  Float
+
+  // Quien absorbe el costo del descuento en el bordereau:
+  //  AMBOS      = se reparte sobre el precio ya rebajado (default historico)
+  //  BIBLIOTECA = el artista cobra sobre el precio de lista y la
+  //               diferencia la pone la biblioteca
+  quienAsume String @default("AMBOS")
 
   // Configuración
   esAcumulable Boolean @default(true)

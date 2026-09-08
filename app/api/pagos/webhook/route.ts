@@ -73,6 +73,16 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Metadata incompleta" }, { status: 400 });
     }
 
+    // Precio de lista al momento de la compra. Se guarda en cada bono para
+    // que el bordereau siga siendo correcto si despues cambia el precio.
+    const eventoDelPago = await prisma.evento.findUnique({
+      where: { id: eventoId },
+      select: { precioBase: true, precioEspecial: true, esFechaEspecial: true },
+    });
+    const precioLista = eventoDelPago?.esFechaEspecial
+      ? eventoDelPago.precioEspecial ?? eventoDelPago.precioBase
+      : eventoDelPago?.precioBase ?? null;
+
     // Crear registro de pago
     const pago = await prisma.pago.create({
       data: {
@@ -103,6 +113,7 @@ export async function POST(request: Request) {
           qrCode: qrCodeData,
           eventoId,
           usuarioId: userId,
+          precioLista,
           precioFinal: (paymentInfo.transaction_amount || 0) / cantidad,
           descuentosAplicados: { descuentos },
           estado: "PAGADO",

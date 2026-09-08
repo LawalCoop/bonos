@@ -110,6 +110,7 @@ export async function POST(
           qrCode,
           eventoId: evento.id,
           usuarioId, // Asignar usuario si existe
+          precioLista: evento.precioBase,
           precioFinal: precioFinal / cantidad, // Split price evenly
           descuentosAplicados: { descuentos: descuentosAplicados } as any,
           estado: estadoBono,
