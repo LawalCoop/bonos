@@ -44,6 +44,9 @@ interface VentaExterna {
   email?: string;
   precio: number;
   cantidad: number;
+  canal?: string;
+  comision?: number;
+  quienCobro?: string;
   vendidoPor?: string;
   utilizado: boolean;
   fechaUtilizacion?: string;
@@ -65,6 +68,10 @@ export default function VentasExternasPage() {
     email: "",
     precio: "",
     cantidad: "1",
+    canal: "PUERTA",
+    comisionTipo: "MONTO",
+    comisionValor: "",
+    quienCobro: "BIBLIOTECA",
     vendidoPor: "",
     notas: "",
   });
@@ -94,7 +101,18 @@ export default function VentasExternasPage() {
       const res = await fetch(`/api/admin/eventos/${params.eventoId}/ventas-externas`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(formData),
+        body: JSON.stringify({
+          ...formData,
+          // La comision se guarda siempre en plata. Si la cargan como
+          // porcentaje, se convierte sobre el total de la venta.
+          comision:
+            formData.comisionTipo === "PORCENTAJE"
+              ? ((parseFloat(formData.precio) || 0) *
+                  (parseInt(formData.cantidad) || 1) *
+                  (parseFloat(formData.comisionValor) || 0)) /
+                100
+              : parseFloat(formData.comisionValor) || 0,
+        }),
       });
 
       if (res.ok) {
@@ -107,6 +125,10 @@ export default function VentasExternasPage() {
           email: "",
           precio: "",
           cantidad: "1",
+          canal: "PUERTA",
+          comisionTipo: "MONTO",
+          comisionValor: "",
+          quienCobro: "BIBLIOTECA",
           vendidoPor: "",
           notas: "",
         });
@@ -248,6 +270,85 @@ export default function VentasExternasPage() {
                     }
                   />
                 </div>
+                <div className="col-span-2 border-t pt-3 mt-1">
+                  <Label>¿Quién tiene esta plata? *</Label>
+                  <p className="text-xs text-gray-500 mb-2">
+                    Define a quién se le descuenta al liquidar el bordereau.
+                  </p>
+                  <div className="flex gap-4">
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="radio"
+                        name="quienCobro"
+                        value="BIBLIOTECA"
+                        checked={formData.quienCobro === "BIBLIOTECA"}
+                        onChange={(e) =>
+                          setFormData({ ...formData, quienCobro: e.target.value })
+                        }
+                      />
+                      <span>La biblioteca</span>
+                    </label>
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="radio"
+                        name="quienCobro"
+                        value="ARTISTA"
+                        checked={formData.quienCobro === "ARTISTA"}
+                        onChange={(e) =>
+                          setFormData({ ...formData, quienCobro: e.target.value })
+                        }
+                      />
+                      <span>El artista o la productora</span>
+                    </label>
+                  </div>
+                </div>
+
+                <div>
+                  <Label>¿Por dónde entró?</Label>
+                  <select
+                    value={formData.canal}
+                    onChange={(e) =>
+                      setFormData({ ...formData, canal: e.target.value })
+                    }
+                    className="w-full h-10 px-3 rounded-md border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-950"
+                  >
+                    <option value="PUERTA">En puerta</option>
+                    <option value="PLATAFORMA">Plataforma externa</option>
+                    <option value="TRANSFERENCIA">Transferencia</option>
+                    <option value="OTRO">Otro</option>
+                  </select>
+                </div>
+
+                <div>
+                  <Label>Comisión de la plataforma</Label>
+                  <div className="flex gap-2">
+                    <Input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      placeholder="0"
+                      value={formData.comisionValor}
+                      onChange={(e) =>
+                        setFormData({ ...formData, comisionValor: e.target.value })
+                      }
+                    />
+                    <select
+                      value={formData.comisionTipo}
+                      onChange={(e) =>
+                        setFormData({ ...formData, comisionTipo: e.target.value })
+                      }
+                      className="h-10 px-2 rounded-md border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-950"
+                    >
+                      <option value="MONTO">$</option>
+                      <option value="PORCENTAJE">%</option>
+                    </select>
+                  </div>
+                  <p className="text-xs text-gray-500 mt-1">
+                    Si no la sabés, dejala en 0 y se toma el monto cargado
+                    como lo que realmente entró.
+                  </p>
+                </div>
+
                 <div className="col-span-2">
                   <Label>Vendido Por</Label>
                   <Input

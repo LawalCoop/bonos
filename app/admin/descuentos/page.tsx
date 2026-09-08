@@ -27,6 +27,7 @@ interface Descuento {
   tipo: string;
   porcentaje: number;
   esAcumulable: boolean;
+  quienAsume: string;
   prioridad: number;
   activo: boolean;
   nivelMinimo: number | null;
@@ -53,6 +54,7 @@ interface FormData {
   tipo: string;
   porcentaje: string;
   esAcumulable: boolean;
+  quienAsume: string;
   prioridad: string;
   activo: boolean;
   nivelMinimo: string;
@@ -77,6 +79,7 @@ export default function DescuentosPage() {
     tipo: "NIVEL",
     porcentaje: "",
     esAcumulable: true,
+    quienAsume: "AMBOS",
     prioridad: "0",
     activo: true,
     nivelMinimo: "",
@@ -138,6 +141,7 @@ export default function DescuentosPage() {
       tipo: "NIVEL",
       porcentaje: "",
       esAcumulable: true,
+      quienAsume: "AMBOS",
       prioridad: "0",
       activo: true,
       nivelMinimo: "",
@@ -157,6 +161,7 @@ export default function DescuentosPage() {
       tipo: descuento.tipo,
       porcentaje: descuento.porcentaje.toString(),
       esAcumulable: descuento.esAcumulable,
+      quienAsume: descuento.quienAsume || "AMBOS",
       prioridad: descuento.prioridad.toString(),
       activo: descuento.activo,
       nivelMinimo: descuento.nivelMinimo?.toString() || "",
@@ -202,6 +207,7 @@ export default function DescuentosPage() {
             : null,
           organizacionId: formData.organizacionId || null,
           eventoIds: formData.eventoIds,
+          quienAsume: formData.quienAsume,
         }),
       });
 
@@ -473,6 +479,53 @@ export default function DescuentosPage() {
               )}
 
               <div className="border-t border-gray-200 dark:border-gray-800 pt-4">
+                <Label>¿Quién absorbe este descuento?</Label>
+                <p className="text-sm text-gray-500 dark:text-gray-400 mb-3">
+                  Define cómo impacta en el bordereau al liquidarle al artista.
+                </p>
+                <div className="space-y-2">
+                  <label className="flex items-start gap-2 cursor-pointer">
+                    <input
+                      type="radio"
+                      name="quienAsume"
+                      value="AMBOS"
+                      checked={formData.quienAsume === "AMBOS"}
+                      onChange={(e) =>
+                        setFormData({ ...formData, quienAsume: e.target.value })
+                      }
+                      className="mt-1"
+                    />
+                    <span>
+                      <span className="block">Las dos partes</span>
+                      <span className="block text-xs text-gray-500">
+                        Se reparte sobre el precio ya rebajado. Artista y
+                        biblioteca ponen su parte del descuento.
+                      </span>
+                    </span>
+                  </label>
+                  <label className="flex items-start gap-2 cursor-pointer">
+                    <input
+                      type="radio"
+                      name="quienAsume"
+                      value="BIBLIOTECA"
+                      checked={formData.quienAsume === "BIBLIOTECA"}
+                      onChange={(e) =>
+                        setFormData({ ...formData, quienAsume: e.target.value })
+                      }
+                      className="mt-1"
+                    />
+                    <span>
+                      <span className="block">Solo la biblioteca</span>
+                      <span className="block text-xs text-gray-500">
+                        Al artista se le liquida sobre el precio de lista y la
+                        diferencia sale del lado de la biblioteca.
+                      </span>
+                    </span>
+                  </label>
+                </div>
+              </div>
+
+              <div className="border-t border-gray-200 dark:border-gray-800 pt-4">
                 <Label>Eventos donde aplica</Label>
                 <p className="text-sm text-gray-500 dark:text-gray-400 mb-3">
                   Si no seleccionás ninguno, el descuento aplica a{" "}
@@ -621,6 +674,14 @@ export default function DescuentosPage() {
                           </Badge>
                           {descuento.esAcumulable && (
                             <Badge variant="secondary">Acumulable</Badge>
+                          )}
+                          {descuento.quienAsume === "BIBLIOTECA" && (
+                            <Badge
+                              variant="outline"
+                              className="border-purple-400 text-purple-600 dark:text-purple-400"
+                            >
+                              Lo asume la biblioteca
+                            </Badge>
                           )}
                           {!descuento.activo && (
                             <Badge variant="destructive">Inactivo</Badge>

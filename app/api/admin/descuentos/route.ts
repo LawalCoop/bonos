@@ -65,6 +65,7 @@ export async function POST(request: Request) {
       comprasMesMinimo,
       organizacionId,
       eventoIds,
+      quienAsume,
     } = body;
 
     // Validar campos requeridos
@@ -112,6 +113,7 @@ export async function POST(request: Request) {
         vecesVistoMinimo: vecesVistoMinimo ? parseInt(vecesVistoMinimo) : null,
         comprasMesMinimo: comprasMesMinimo ? parseInt(comprasMesMinimo) : null,
         organizacionId: organizacionId || null,
+        quienAsume: quienAsume === "BIBLIOTECA" ? "BIBLIOTECA" : "AMBOS",
         // Sin eventos el descuento es global. Con eventos aplica solo a esos.
         ...(Array.isArray(eventoIds) && eventoIds.length > 0
           ? { eventos: { connect: eventoIds.map((id: string) => ({ id })) } }

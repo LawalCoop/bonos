@@ -78,6 +78,7 @@ export async function PUT(
       comprasMesMinimo,
       organizacionId,
       eventoIds,
+      quienAsume,
     } = body;
 
     // Verificar que el descuento existe
@@ -142,6 +143,7 @@ export async function PUT(
             : null,
         }),
         ...(organizacionId !== undefined && { organizacionId }),
+        ...(quienAsume !== undefined && { quienAsume }),
         // `set` reemplaza la lista entera: mandar [] devuelve el descuento
         // a global (aplica a todos los eventos).
         ...(Array.isArray(eventoIds) && {
