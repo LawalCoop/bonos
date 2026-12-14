@@ -36,6 +36,18 @@ export default function ComprarBonoPage({ params }: { params: Promise<{ slug: st
   const [procesando, setProcesando] = useState(false);
   const [objetivoActivo, setObjetivoActivo] = useState<any>(null);
   const [porcentajeObjetivo, setPorcentajeObjetivo] = useState<number>(0);
+  const [medios, setMedios] = useState<{ id: string; nombre: string }[] | null>(null);
+  const [medio, setMedio] = useState("");
+
+  useEffect(() => {
+    fetch("/api/pagos/medios")
+      .then((res) => res.json())
+      .then((data) => {
+        setMedios(data);
+        setMedio(data[0]?.id ?? "");
+      })
+      .catch(() => setMedios([]));
+  }, []);
 
   useEffect(() => {
     async function fetchEvento() {
@@ -107,16 +119,16 @@ export default function ComprarBonoPage({ params }: { params: Promise<{ slug: st
         body: JSON.stringify({
           eventoId: evento.id,
           cantidad,
+          medio,
         }),
       });
 
       const data = await res.json();
 
-      if (data.initPoint) {
-        // Redirigir a Mercado Pago
-        window.location.href = data.initPoint;
+      if (data.checkoutUrl) {
+        window.location.href = data.checkoutUrl;
       } else {
-        alert("Error al crear la preferencia de pago");
+        alert(data.error || "Error al iniciar el pago");
         setProcesando(false);
       }
     } catch (error) {
@@ -249,11 +261,35 @@ export default function ComprarBonoPage({ params }: { params: Promise<{ slug: st
                 </>
               )}
 
+              {session && medios && medios.length > 1 && (
+                <fieldset className="space-y-2">
+                  <legend className="text-sm font-medium mb-2">¿Con qué querés pagar?</legend>
+                  {medios.map((m) => (
+                    <label key={m.id} className="flex items-center gap-3 rounded-lg border p-3 cursor-pointer">
+                      <input
+                        type="radio"
+                        name="medio"
+                        value={m.id}
+                        checked={medio === m.id}
+                        onChange={() => setMedio(m.id)}
+                      />
+                      {m.nombre}
+                    </label>
+                  ))}
+                </fieldset>
+              )}
+
+              {medios?.length === 0 && (
+                <p className="text-sm text-red-600 text-center">
+                  La venta online no está disponible en este momento.
+                </p>
+              )}
+
               <Button
                 size="lg"
                 className="w-full"
                 onClick={handleComprar}
-                disabled={procesando}
+                disabled={procesando || (!!session && !medio)}
               >
                 {procesando ? (
                   <>
@@ -261,7 +297,7 @@ export default function ComprarBonoPage({ params }: { params: Promise<{ slug: st
                     Procesando...
                   </>
                 ) : session ? (
-                  `Pagar con Mercado Pago`
+                  `Pagar${medios?.length ? ` con ${medios.find((m) => m.id === medio)?.nombre}` : ""}`
                 ) : (
                   "Iniciar sesión para comprar"
                 )}

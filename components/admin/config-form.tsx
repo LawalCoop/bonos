@@ -5,6 +5,7 @@ import { Configuracion } from '@prisma/client'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Settings, MapPin, Mail, Palette, CreditCard, Instagram, FileText } from 'lucide-react'
@@ -12,9 +13,12 @@ import { useRouter } from 'next/navigation'
 
 type ConfigFormProps = {
   config: Configuracion
+  pasarelas: { id: string; nombre: string; configurada: boolean }[]
 }
 
-export function ConfigForm({ config }: ConfigFormProps) {
+const INTERRUPTOR = { MERCADOPAGO: 'mercadoPagoActivo', BPN: 'bpnActivo' } as const
+
+export function ConfigForm({ config, pasarelas }: ConfigFormProps) {
   const router = useRouter()
   const [formData, setFormData] = useState(config)
   const [loading, setLoading] = useState(false)
@@ -410,6 +414,48 @@ export function ConfigForm({ config }: ConfigFormProps) {
 
         {/* Pagos */}
         <TabsContent value="pagos" className="space-y-4">
+          <div className="space-y-3">
+            <h3 className="font-medium">Con qué se cobra online</h3>
+            {pasarelas.map((p) => {
+              const campo = INTERRUPTOR[p.id as keyof typeof INTERRUPTOR]
+              return (
+                <div key={p.id} className="flex items-center justify-between gap-4 rounded-lg border p-3">
+                  <div>
+                    <Label htmlFor={campo}>{p.nombre}</Label>
+                    <p className="text-xs text-gray-500 mt-1">
+                      {p.configurada ? 'Credenciales cargadas' : 'Faltan las credenciales: no se va a ofrecer'}
+                    </p>
+                  </div>
+                  <Switch
+                    id={campo}
+                    checked={formData[campo]}
+                    onCheckedChange={(valor) => setFormData((prev) => ({ ...prev, [campo]: valor }))}
+                  />
+                </div>
+              )
+            })}
+            <p className="text-xs text-gray-500">
+              Con dos activos, elige quien compra. Los cambios se aplican al guardar.
+            </p>
+            <div>
+              <Label htmlFor="bpnComisionPorcentaje">Comisión de BPN estimada (%)</Label>
+              <Input
+                id="bpnComisionPorcentaje"
+                type="number"
+                min="0"
+                max="100"
+                step="0.01"
+                value={formData.bpnComisionPorcentaje}
+                onChange={(e) =>
+                  setFormData((prev) => ({ ...prev, bpnComisionPorcentaje: Number(e.target.value) || 0 }))
+                }
+              />
+              <p className="text-xs text-gray-500 mt-1">
+                Solo para los reportes. BPN no informa la comisión real; incluí el IVA.
+              </p>
+            </div>
+          </div>
+
           <div className="bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-lg p-4 mb-4">
             <p className="text-sm text-yellow-800 dark:text-yellow-200">
               <strong>Importante:</strong> Los datos de Mercado Pago configurados aquí tienen prioridad sobre las variables de entorno. Deja estos campos vacíos si prefieres usar las variables de entorno.

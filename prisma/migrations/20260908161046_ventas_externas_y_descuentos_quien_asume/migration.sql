@@ -1,0 +1,10 @@
+-- AlterTable
+ALTER TABLE "Bono" ADD COLUMN     "precioLista" DOUBLE PRECISION;
+
+-- AlterTable
+ALTER TABLE "Descuento" ADD COLUMN     "quienAsume" TEXT NOT NULL DEFAULT 'AMBOS';
+
+-- AlterTable
+ALTER TABLE "VentaExterna" ADD COLUMN     "canal" TEXT NOT NULL DEFAULT 'OTRO',
+ADD COLUMN     "comision" DOUBLE PRECISION NOT NULL DEFAULT 0,
+ADD COLUMN     "quienCobro" TEXT NOT NULL DEFAULT 'ARTISTA';

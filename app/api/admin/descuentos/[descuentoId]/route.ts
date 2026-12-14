@@ -27,6 +27,10 @@ export async function GET(
             nombre: true,
           },
         },
+        eventos: {
+          select: { id: true, nombre: true, slug: true, fecha: true },
+          orderBy: { fecha: "desc" },
+        },
       },
     });
 
@@ -73,6 +77,8 @@ export async function PUT(
       vecesVistoMinimo,
       comprasMesMinimo,
       organizacionId,
+      eventoIds,
+      quienAsume,
     } = body;
 
     // Verificar que el descuento existe
@@ -137,6 +143,12 @@ export async function PUT(
             : null,
         }),
         ...(organizacionId !== undefined && { organizacionId }),
+        ...(quienAsume !== undefined && { quienAsume }),
+        // `set` reemplaza la lista entera: mandar [] devuelve el descuento
+        // a global (aplica a todos los eventos).
+        ...(Array.isArray(eventoIds) && {
+          eventos: { set: eventoIds.map((id: string) => ({ id })) },
+        }),
       },
       include: {
         organizacion: {
@@ -144,6 +156,10 @@ export async function PUT(
             id: true,
             nombre: true,
           },
+        },
+        eventos: {
+          select: { id: true, nombre: true, slug: true, fecha: true },
+          orderBy: { fecha: "desc" },
         },
       },
     });
@@ -232,6 +248,10 @@ export async function PATCH(
             id: true,
             nombre: true,
           },
+        },
+        eventos: {
+          select: { id: true, nombre: true, slug: true, fecha: true },
+          orderBy: { fecha: "desc" },
         },
       },
     });

@@ -9,7 +9,8 @@ interface DescuentoPotencial {
 }
 
 export async function obtenerDescuentosPotenciales(
-  userId: string
+  userId: string,
+  eventoId?: string
 ): Promise<DescuentoPotencial[]> {
   const user = await prisma.user.findUnique({
     where: { id: userId },
@@ -23,8 +24,20 @@ export async function obtenerDescuentosPotenciales(
   const potenciales: DescuentoPotencial[] = [];
 
   // Obtener todas las reglas de descuento activas
+  // Si viene un evento, solo se muestran los descuentos que aplican ahi:
+  // los globales (sin eventos asociados) y los propios de ese evento.
   const reglasDescuento = await prisma.descuento.findMany({
-    where: { activo: true },
+    where: {
+      activo: true,
+      ...(eventoId
+        ? {
+            OR: [
+              { eventos: { none: {} } },
+              { eventos: { some: { id: eventoId } } },
+            ],
+          }
+        : {}),
+    },
     include: { organizacion: true },
     orderBy: { prioridad: "asc" },
   });

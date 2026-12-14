@@ -100,8 +100,10 @@ model Evento {
 
   // Relaciones
   artistas       EventoArtista[]
+  descuentos     Descuento[] @relation("DescuentoEventos")
   bonos          Bono[]
   ventasExternas VentaExterna[]
+  ordenes        Orden[]
   notificaciones Notificacion[]
   objetivos      EventoObjetivo[]
   gastos         GastoEvento[]
@@ -169,6 +171,10 @@ model Bono {
   usuarioId String?
   usuario   User? @relation(fields: [usuarioId], references: [id])
 
+  // Precio de lista al momento de la compra. Se guarda para que el
+  // bordereau siga siendo correcto aunque despues cambie el precio
+  // del evento.
+  precioLista         Float?
   precioFinal         Float
   descuentosAplicados Json  // JSON con breakdown de descuentos
 
@@ -206,6 +212,17 @@ model VentaExterna {
   precio      Float
   cantidad    Int @default(1)
 
+  // Por donde entro la venta
+  canal String @default("OTRO") // PLATAFORMA, PUERTA, TRANSFERENCIA, OTRO
+
+  // Comision que se queda la plataforma, en plata. Se descuenta del
+  // monto antes de repartir: no es plata que haya entrado al evento.
+  comision Float @default(0)
+
+  // Quien tiene efectivamente ese dinero. Define a quien se le descuenta
+  // al momento de liquidar.
+  quienCobro String @default("ARTISTA") // ARTISTA, BIBLIOTECA
+
   // Quien vendió/cargó
   vendidoPor String? // Nombre de quien vendió (artista, productora, etc)
 
@@ -223,15 +240,70 @@ model VentaExterna {
   @@index([dni])
 }
 
-model Pago {
-  id             String   @id @default(cuid())
-  mercadoPagoId  String   @unique
-  monto          Float
-  estado         String   @default("PENDING") // PENDING, APPROVED, REJECTED
-  metodoPago     String?
-  metadata       Json?
+// Intencion de cobro. Se guarda antes de mandar a nadie a pagar, para saber
+// quien compra que cuando la pasarela confirme.
+model Orden {
+  id        String @id @default(cuid())
+  proveedor String // MERCADOPAGO, BPN, EFECTIVO, TRANSFERENCIA, OTRO
+  canal     String @default("WEB") // WEB, PUERTA, MANUAL
+  estado    String @default("PENDIENTE") // PENDIENTE, APROBADA, RECHAZADA, VENCIDA, REVISION, DEVUELTA, ERROR
+
+  eventoId String
+  evento   Evento @relation(fields: [eventoId], references: [id], onDelete: Cascade)
 
   usuarioId String?
+  email     String?
+  nombre    String?
+  telefono  String?
+
+  cantidad    Int
+  monto       Float
+  precioLista Float?
+  descuentos  Json
+
+  // Datos del lado de la pasarela
+  proveedorOrdenId String? // uuid de BPN o id de preferencia de MP
+  proveedorNumero  String?
+  checkoutUrl      String? @db.Text
+  estadoProveedor  String? // ultimo estado informado, tal cual vino
+  nota             String? @db.Text
+
+  creadaPor String? // admin que cargo la venta
+  venceEn   DateTime?
+
+  pagos Pago[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([eventoId, estado])
+  @@index([estado, createdAt])
+  @@index([proveedor, proveedorOrdenId])
+}
+
+model Pago {
+  id              String @id @default(cuid())
+  // La columna conserva su nombre viejo para que la migracion sea solo aditiva.
+  proveedorPagoId String @map("mercadoPagoId")
+  proveedor       String @default("MERCADOPAGO")
+  canal           String @default("WEB")
+  monto           Float
+  estado          String @default("PENDING") // APPROVED, DUPLICADO, DEVUELTO
+  metodoPago      String?
+  metadata        Json?
+
+  comision         Float?
+  comisionEstimada Boolean @default(false)
+
+  devueltoEn     DateTime?
+  devueltoPor    String?
+  devueltoMotivo String?
+
+  usuarioId String?
+  eventoId  String?
+
+  ordenId String?
+  orden   Orden?  @relation(fields: [ordenId], references: [id], onDelete: SetNull)
 
   // Relaciones
   bonos Bono[]
@@ -239,8 +311,10 @@ model Pago {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  @@index([mercadoPagoId])
+  @@unique([proveedor, proveedorPagoId])
   @@index([estado])
+  @@index([createdAt])
+  @@index([eventoId])
 }
 
 // ============================================
@@ -271,6 +345,12 @@ model Descuento {
   tipo        String
   porcentaje  Float
 
+  // Quien absorbe el costo del descuento en el bordereau:
+  //  AMBOS      = se reparte sobre el precio ya rebajado (default historico)
+  //  BIBLIOTECA = el artista cobra sobre el precio de lista y la
+  //               diferencia la pone la biblioteca
+  quienAsume String @default("AMBOS")
+
   // Configuración
   esAcumulable Boolean @default(true)
   prioridad    Int     @default(0)
@@ -288,6 +368,11 @@ model Descuento {
   // Relación con organización (para mutuales)
   organizacionId String?
   organizacion   Organizacion? @relation(fields: [organizacionId], references: [id], onDelete: Cascade)
+
+  // Eventos donde aplica este descuento.
+  // Vacío = aplica a TODOS los eventos (comportamiento global, el default).
+  // Con eventos = aplica solo a esos.
+  eventos Evento[] @relation("DescuentoEventos")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -540,6 +625,11 @@ model Configuracion {
   // Mercado Pago
   mercadoPagoAccessToken String?
   mercadoPagoPublicKey   String?
+
+  // Pasarelas habilitadas para cobrar online
+  mercadoPagoActivo     Boolean @default(true)
+  bpnActivo             Boolean @default(true)
+  bpnComisionPorcentaje Float   @default(0) // solo para estimar en reportes
 
   // SEO
   metaTitle       String?

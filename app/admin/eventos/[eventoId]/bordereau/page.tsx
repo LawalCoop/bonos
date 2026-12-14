@@ -107,12 +107,16 @@ interface Bordereau {
       porcentajeIngresos: number;
       montoIngresos: number;
       ventasExternasYaCobradas: number;
+      detalle?: Array<{ concepto: string; monto: number }>;
       montoFinal: number;
     };
     bayer: {
       porcentajeIngresos: number;
       montoIngresos: number;
       gastosExclusivos: number;
+      subsidioDescuentos?: number;
+      ventasExternasEnCaja?: number;
+      detalle?: Array<{ concepto: string; monto: number }>;
       montoFinal: number;
     };
   };
@@ -1167,32 +1171,37 @@ export default function BordoereauPage() {
               </div>
 
               <div className="space-y-3">
-                <div className="flex items-center justify-between text-sm">
-                  <span className="text-gray-600">Monto distribuido ({bordereau.distribucion.porcentajes.artista}%)</span>
-                  <span className="font-medium">
-                    ${bordereau.distribucion.artista.montoIngresos.toLocaleString("es-AR")}
-                  </span>
-                </div>
-
-                {bordereau.distribucion.artista.ventasExternasYaCobradas > 0 && (
-                  <div className="flex items-center justify-between text-sm bg-red-50 dark:bg-red-900/20 p-2 rounded">
-                    <span className="text-red-700 dark:text-red-300">Ventas externas (ya cobradas)</span>
-                    <span className="font-medium text-red-700 dark:text-red-300">
-                      -${bordereau.distribucion.artista.ventasExternasYaCobradas.toLocaleString("es-AR")}
+                {(bordereau.distribucion.artista.detalle ?? []).map((linea, i) => (
+                  <div
+                    key={i}
+                    className="flex items-center justify-between text-sm gap-3"
+                  >
+                    <span className={linea.monto < 0 ? "text-gray-600" : "text-gray-700 dark:text-gray-300"}>
+                      {linea.monto < 0 ? "− " : ""}
+                      {linea.concepto}
+                    </span>
+                    <span className={`font-medium tabular-nums whitespace-nowrap ${linea.monto < 0 ? "text-red-700 dark:text-red-300" : ""}`}>
+                      {linea.monto < 0 ? "−" : ""}$
+                      {Math.abs(linea.monto).toLocaleString("es-AR", { maximumFractionDigits: 0 })}
                     </span>
                   </div>
-                )}
+                ))}
 
                 <div className="pt-3 border-t-2 border-green-200 dark:border-green-700">
-                  <div className="flex items-center justify-between">
-                    <span className="text-lg font-bold">Monto Final a Pagar</span>
-                    <span className="text-2xl font-bold text-green-600">
-                      ${bordereau.distribucion.artista.montoFinal.toLocaleString("es-AR")}
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-lg font-bold">
+                      {bordereau.distribucion.artista.montoFinal >= 0
+                        ? "A transferir"
+                        : "Cobró de más"}
+                    </span>
+                    <span className={`text-2xl font-bold tabular-nums whitespace-nowrap ${bordereau.distribucion.artista.montoFinal >= 0 ? "text-green-600" : "text-red-600"}`}>
+                      {bordereau.distribucion.artista.montoFinal < 0 ? "−" : ""}$
+                      {Math.abs(bordereau.distribucion.artista.montoFinal).toLocaleString("es-AR", { maximumFractionDigits: 0 })}
                     </span>
                   </div>
-                  {bordereau.distribucion.artista.ventasExternasYaCobradas > 0 && (
-                    <p className="text-xs text-gray-500 mt-1">
-                      (Descontados ${bordereau.distribucion.artista.ventasExternasYaCobradas.toLocaleString("es-AR")} de ventas externas ya cobradas)
+                  {bordereau.distribucion.artista.montoFinal < 0 && (
+                    <p className="text-xs text-red-600 dark:text-red-400 mt-1">
+                      Lo que ya cobró supera lo que le corresponde por el evento.
                     </p>
                   )}
                 </div>
@@ -1209,29 +1218,36 @@ export default function BordoereauPage() {
               </div>
 
               <div className="space-y-3">
-                <div className="flex items-center justify-between text-sm">
-                  <span className="text-gray-600">Monto distribuido ({bordereau.distribucion.porcentajes.bayer}%)</span>
-                  <span className="font-medium">
-                    ${bordereau.distribucion.bayer.montoIngresos.toLocaleString("es-AR")}
-                  </span>
-                </div>
-
-                {bordereau.distribucion.bayer.gastosExclusivos > 0 && (
-                  <div className="flex items-center justify-between text-sm text-red-600">
-                    <span>Gastos exclusivos</span>
-                    <span className="font-medium">
-                      -${bordereau.distribucion.bayer.gastosExclusivos.toLocaleString("es-AR")}
+                {(bordereau.distribucion.bayer.detalle ?? []).map((linea, i) => (
+                  <div
+                    key={i}
+                    className="flex items-center justify-between text-sm gap-3"
+                  >
+                    <span className={linea.monto < 0 ? "text-gray-600" : "text-gray-700 dark:text-gray-300"}>
+                      {linea.monto < 0 ? "− " : ""}
+                      {linea.concepto}
+                    </span>
+                    <span className={`font-medium tabular-nums whitespace-nowrap ${linea.monto < 0 ? "text-red-700 dark:text-red-300" : ""}`}>
+                      {linea.monto < 0 ? "−" : ""}$
+                      {Math.abs(linea.monto).toLocaleString("es-AR", { maximumFractionDigits: 0 })}
                     </span>
                   </div>
-                )}
+                ))}
 
                 <div className="pt-3 border-t-2 border-blue-200 dark:border-blue-700">
-                  <div className="flex items-center justify-between">
-                    <span className="text-lg font-bold">Monto Final</span>
-                    <span className="text-2xl font-bold text-blue-600">
-                      ${bordereau.distribucion.bayer.montoFinal.toLocaleString("es-AR")}
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-lg font-bold">Le queda a la Bayer</span>
+                    <span className="text-2xl font-bold text-blue-600 tabular-nums whitespace-nowrap">
+                      {bordereau.distribucion.bayer.montoFinal < 0 ? "−" : ""}$
+                      {Math.abs(bordereau.distribucion.bayer.montoFinal).toLocaleString("es-AR", { maximumFractionDigits: 0 })}
                     </span>
                   </div>
+                  {(bordereau.distribucion.bayer.ventasExternasEnCaja ?? 0) > 0 && (
+                    <p className="text-xs text-gray-500 mt-1">
+                      Incluye ${(bordereau.distribucion.bayer.ventasExternasEnCaja ?? 0).toLocaleString("es-AR", { maximumFractionDigits: 0 })}{" "}
+                      de ventas externas que ya están en caja.
+                    </p>
+                  )}
                 </div>
               </div>
             </div>

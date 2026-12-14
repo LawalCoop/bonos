@@ -2,15 +2,9 @@ import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { isAdmin } from "@/lib/admin";
-import { MercadoPagoConfig, Payment } from "mercadopago";
+import { verificarOrden } from "@/lib/pagos/ordenes";
 
 export const dynamic = "force-dynamic";
-
-function getMPClient() {
-  return new MercadoPagoConfig({
-    accessToken: process.env.MERCADOPAGO_ACCESS_TOKEN!,
-  });
-}
 
 export async function GET(
   request: Request,
@@ -19,61 +13,27 @@ export async function GET(
   try {
     const { eventoId } = await params;
     const session = await auth();
-
     if (!session?.user || !isAdmin(session.user.rol)) {
       return NextResponse.json({ error: "No autorizado" }, { status: 401 });
     }
 
-    const { searchParams } = new URL(request.url);
-    const preferenceId = searchParams.get("preferenceId");
-
-    if (!preferenceId) {
-      return NextResponse.json(
-        { error: "PreferenceId requerido" },
-        { status: 400 }
-      );
+    const ordenId = new URL(request.url).searchParams.get("ordenId");
+    const propia = ordenId
+      ? await prisma.orden.findFirst({ where: { id: ordenId, eventoId } })
+      : null;
+    if (!propia) {
+      return NextResponse.json({ error: "Orden no encontrada" }, { status: 404 });
     }
 
-    // Search for payments with this preference_id in metadata
-    const payment = new Payment(getMPClient());
-
-    // Try to find payment by searching bonos that might have been updated
-    // by the webhook
-    const bonos = await prisma.bono.findMany({
-      where: {
-        eventoId: eventoId,
-        codigo: {
-          startsWith: "VENTA-",
-        },
-        estado: "PAGADO",
-        createdAt: {
-          gte: new Date(Date.now() - 10 * 60 * 1000), // Last 10 minutes
-        },
-      },
-      orderBy: {
-        createdAt: "desc",
-      },
-      take: 1,
-    });
-
-    if (bonos.length > 0) {
-      const bono = bonos[0];
-      return NextResponse.json({
-        status: "approved",
-        bonoQR: bono.qrCode,
-        bonoCode: bono.codigo,
-      });
+    const orden = await verificarOrden(propia.id);
+    if (orden?.estado !== "APROBADA") {
+      return NextResponse.json({ status: "pending", estado: orden?.estado });
     }
 
-    // If no paid bono found, payment is still pending
-    return NextResponse.json({
-      status: "pending",
-    });
+    const bono = await prisma.bono.findFirst({ where: { pago: { ordenId: propia.id } } });
+    return NextResponse.json({ status: "approved", bonoQR: bono?.codigo, bonoCode: bono?.codigo });
   } catch (error) {
-    console.error("Error checking payment status:", error);
-    return NextResponse.json(
-      { error: "Error al verificar estado de pago" },
-      { status: 500 }
-    );
+    console.error("Error verificando el pago:", error);
+    return NextResponse.json({ error: "Error al verificar estado de pago" }, { status: 500 });
   }
 }

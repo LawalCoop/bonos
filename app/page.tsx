@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
+import { HeroFondo } from "@/components/hero-fondo";
 import { auth } from "@/auth";
 import { EventoCard } from "@/components/evento-card";
 import { Button } from "@/components/ui/button";
@@ -105,10 +106,31 @@ export default async function Home() {
     })
   );
 
+  // Fotos para el fondo del hero: las de los eventos publicados, primero
+  // los mas recientes. Se usan las reales en vez de imagenes de stock.
+  const eventosConFoto = await prisma.evento.findMany({
+    where: {
+      estado: { in: ["PUBLICADO", "FINALIZADO"] },
+      imagenPrincipal: { not: "" },
+    },
+    select: { imagenPrincipal: true, galeria: true },
+    orderBy: { fecha: "desc" },
+    take: 8,
+  });
+
+  const imagenesHero = Array.from(
+    new Set(
+      eventosConFoto.flatMap((e) => [e.imagenPrincipal, ...(e.galeria ?? [])])
+    )
+  )
+    .filter(Boolean)
+    .slice(0, 6);
+
   return (
     <div className="flex flex-col gap-8 md:gap-16 py-6 md:py-12">
       {/* Hero Section */}
-      <section className="container px-4">
+      <section className="relative container px-4 py-10 md:py-20 rounded-2xl overflow-hidden">
+        <HeroFondo imagenes={imagenesHero} />
         <div className="flex flex-col items-center text-center space-y-4 md:space-y-6 max-w-3xl mx-auto">
           <h1 className="text-3xl sm:text-4xl md:text-6xl font-bold tracking-tight font-poppins">
             <span className="text-primary">Bayer Experimental</span>

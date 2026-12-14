@@ -118,7 +118,7 @@ export default async function EventoPage({ params }: EventoPageProps) {
   if (session?.user?.id) {
     const calculo = await calcularDescuentos(evento.id, session.user.id, 1);
     descuentosUsuario = calculo.descuentos;
-    descuentosPotenciales = await obtenerDescuentosPotenciales(session.user.id);
+    descuentosPotenciales = await obtenerDescuentosPotenciales(session.user.id, evento.id);
     precioConDescuentos = calculo.precioFinal;
     totalDescuentoPorcentaje = calculo.descuentos.reduce((sum, d) => sum + d.porcentaje, 0);
   }

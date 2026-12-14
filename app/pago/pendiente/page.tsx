@@ -3,7 +3,12 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Clock } from "lucide-react";
 
-export default function PagoPendientePage() {
+export default async function PagoPendientePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ orden?: string }>;
+}) {
+  const { orden } = await searchParams;
   return (
     <div className="container py-12">
       <div className="max-w-2xl mx-auto">
@@ -23,6 +28,13 @@ export default function PagoPendientePage() {
               </p>
             </div>
             <div className="space-y-2">
+              {orden && (
+                <Button asChild variant="secondary" className="w-full" size="lg">
+                  <Link href={`/pago/exito?orden=${encodeURIComponent(orden)}`} prefetch={false}>
+                    Volver a consultar
+                  </Link>
+                </Button>
+              )}
               <Button asChild className="w-full" size="lg">
                 <Link href="/mis-bonos">Ver mis bonos</Link>
               </Button>

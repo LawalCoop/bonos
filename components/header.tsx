@@ -18,6 +18,7 @@ import { Progress } from "@/components/ui/progress";
 import { User, LogOut, Ticket, Bell, Zap, Loader2 } from "lucide-react";
 import { NIVELES, getNivelInfo } from "@/lib/constants";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { NotificacionesMenu } from "@/components/notificaciones-menu";
 import { useConfig } from "@/hooks/use-config";
 
 export function Header() {
@@ -98,22 +99,7 @@ export function Header() {
 
           {session ? (
             <>
-              {/* Notificaciones */}
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" size="icon" className="relative">
-                    <Bell className="h-5 w-5" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent className="w-72" align="end">
-                  <DropdownMenuLabel>Notificaciones</DropdownMenuLabel>
-                  <DropdownMenuSeparator />
-                  <div className="p-4 text-center text-sm text-muted-foreground">
-                    <Bell className="h-8 w-8 mx-auto mb-2 opacity-30" />
-                    <p>No tenés notificaciones nuevas</p>
-                  </div>
-                </DropdownMenuContent>
-              </DropdownMenu>
+              <NotificacionesMenu />
 
               {/* Level Progress - Hidden on mobile */}
               <div className="hidden lg:flex items-center gap-3 px-3 py-2 rounded-lg bg-gradient-to-r from-yellow-50 to-orange-50 dark:from-yellow-950/30 dark:to-orange-950/30 border border-yellow-200 dark:border-yellow-800">

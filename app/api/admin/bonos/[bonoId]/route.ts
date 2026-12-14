@@ -10,7 +10,7 @@ export async function PATCH(
   try {
     const { bonoId } = await params;
     const session = await auth();
-    if (!session?.user?.email || !(await isAdmin(session.user.email))) {
+    if (!session?.user || !isAdmin(session.user.rol)) {
       return NextResponse.json({ error: "No autorizado" }, { status: 403 });
     }
 
@@ -47,7 +47,7 @@ export async function DELETE(
   try {
     const { bonoId } = await params;
     const session = await auth();
-    if (!session?.user?.email || !(await isAdmin(session.user.email))) {
+    if (!session?.user || !isAdmin(session.user.rol)) {
       return NextResponse.json({ error: "No autorizado" }, { status: 403 });
     }
 

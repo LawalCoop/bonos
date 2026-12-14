@@ -32,7 +32,6 @@ interface VentaRapidaProps {
 
 interface VentaState {
   status: "idle" | "loading" | "payment" | "success";
-  preferenceId?: string;
   paymentUrl?: string;
   bonoQR?: string;
   bonoCode?: string;
@@ -71,7 +70,10 @@ export function VentaRapida({ eventoId, eventoNombre }: VentaRapidaProps) {
   const [cantidad, setCantidad] = useState(1);
   const [email, setEmail] = useState("");
   const [telefono, setTelefono] = useState("");
-  const [metodoPago, setMetodoPago] = useState<"mercadopago" | "efectivo" | "transferencia" | "otro">("mercadopago");
+  const [medios, setMedios] = useState<{ id: string; nombre: string }[]>([]);
+  const [metodoPago, setMetodoPago] = useState("efectivo");
+  const consultaRef = useRef<string | null>(null);
+  const esOnline = medios.some((m) => m.id === metodoPago);
   const [ventaState, setVentaState] = useState<VentaState>({ status: "idle" });
   const [eventoInfo, setEventoInfo] = useState<EventoInfo | null>(null);
   const [loadingInfo, setLoadingInfo] = useState(false);
@@ -96,6 +98,25 @@ export function VentaRapida({ eventoId, eventoNombre }: VentaRapidaProps) {
         });
     }
   }, [open, eventoId, eventoInfo]);
+
+  useEffect(() => {
+    if (!open) return;
+    fetch("/api/pagos/medios")
+      .then((res) => res.json())
+      .then((data) => {
+        setMedios(data);
+        if (data[0]) setMetodoPago(data[0].id);
+      })
+      .catch(() => setMedios([]));
+  }, [open]);
+
+  // Al cerrar el dialogo o desmontar, dejar de consultar.
+  useEffect(() => {
+    if (!open) consultaRef.current = null;
+    return () => {
+      consultaRef.current = null;
+    };
+  }, [open]);
 
   // Fetch descuentos when email or cantidad changes
   useEffect(() => {
@@ -181,22 +202,16 @@ export function VentaRapida({ eventoId, eventoNombre }: VentaRapidaProps) {
       }
 
       // Si es efectivo u otro método, el bono ya está creado y pagado
-      if (metodoPago !== "mercadopago") {
+      if (!esOnline) {
         setVentaState({
           status: "success",
-          bonoQR: data.bonos[0].qrCode,
+          bonoQR: data.bonos[0].codigo,
           bonoCode: data.bonos[0].codigo,
         });
       } else {
-        // Si es MercadoPago, mostrar QR de pago
-        setVentaState({
-          status: "payment",
-          preferenceId: data.preferenceId,
-          paymentUrl: data.init_point,
-        });
-
-        // Poll for payment status
-        pollPaymentStatus(data.preferenceId);
+        // Pago online: mostrar el QR del link de pago
+        setVentaState({ status: "payment", paymentUrl: data.checkoutUrl });
+        pollPaymentStatus(data.ordenId);
       }
     } catch (error: any) {
       setVentaState({
@@ -206,27 +221,29 @@ export function VentaRapida({ eventoId, eventoNombre }: VentaRapidaProps) {
     }
   };
 
-  const pollPaymentStatus = async (preferenceId: string) => {
+  const pollPaymentStatus = async (ordenId: string) => {
+    consultaRef.current = ordenId;
     const checkPayment = async () => {
+      if (consultaRef.current !== ordenId) return;
       try {
         const res = await fetch(
-          `/api/admin/eventos/${eventoId}/venta-rapida/status?preferenceId=${preferenceId}`
+          `/api/admin/eventos/${eventoId}/venta-rapida/status?ordenId=${ordenId}`
         );
         const data = await res.json();
 
+        if (consultaRef.current !== ordenId) return;
         if (data.status === "approved") {
           setVentaState({
             status: "success",
             bonoQR: data.bonoQR,
             bonoCode: data.bonoCode,
           });
-        } else if (data.status === "pending") {
-          // Continue polling
-          setTimeout(checkPayment, 2000);
+        } else {
+          setTimeout(checkPayment, 4000);
         }
       } catch (error) {
         console.error("Error checking payment:", error);
-        setTimeout(checkPayment, 2000);
+        setTimeout(checkPayment, 4000);
       }
     };
 
@@ -238,7 +255,7 @@ export function VentaRapida({ eventoId, eventoNombre }: VentaRapidaProps) {
     setCantidad(1);
     setEmail("");
     setTelefono("");
-    setMetodoPago("mercadopago");
+    setMetodoPago(medios[0]?.id ?? "efectivo");
     setOpen(false);
   };
 
@@ -364,12 +381,14 @@ export function VentaRapida({ eventoId, eventoNombre }: VentaRapidaProps) {
 
             <div>
               <Label htmlFor="metodoPago">Método de Pago</Label>
-              <Select value={metodoPago} onValueChange={(value: any) => setMetodoPago(value)}>
+              <Select value={metodoPago} onValueChange={setMetodoPago}>
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="mercadopago">MercadoPago (QR)</SelectItem>
+                  {medios.map((m) => (
+                    <SelectItem key={m.id} value={m.id}>{m.nombre} (QR)</SelectItem>
+                  ))}
                   <SelectItem value="efectivo">Efectivo</SelectItem>
                   <SelectItem value="transferencia">Transferencia</SelectItem>
                   <SelectItem value="otro">Otro</SelectItem>
@@ -406,7 +425,7 @@ export function VentaRapida({ eventoId, eventoNombre }: VentaRapidaProps) {
             )}
 
             <Button onClick={handleVenderEntrada} className="w-full">
-              {metodoPago === "mercadopago" ? "Generar QR de Pago" : "Generar Entrada"}
+              {esOnline ? "Generar QR de Pago" : "Generar Entrada"}
             </Button>
           </div>
         )}
@@ -436,7 +455,10 @@ export function VentaRapida({ eventoId, eventoNombre }: VentaRapidaProps) {
               </div>
             </div>
             <Button
-              onClick={() => setVentaState({ status: "idle" })}
+              onClick={() => {
+                consultaRef.current = null;
+                setVentaState({ status: "idle" });
+              }}
               variant="outline"
               className="w-full"
             >

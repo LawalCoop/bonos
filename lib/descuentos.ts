@@ -6,6 +6,10 @@ export interface DescuentoAplicado {
   nombre: string;
   porcentaje: number;
   monto: number;
+  // Quien absorbe el costo en el bordereau: AMBOS o BIBLIOTECA. Se guarda
+  // en el bono al comprar, para que la liquidacion no dependa de como
+  // este configurada la regla mas adelante.
+  quienAsume?: string;
 }
 
 export interface CalculoDescuentos {
@@ -155,10 +159,16 @@ export async function calcularDescuentos(
     throw new Error("Usuario no encontrado");
   }
 
-  // Obtener todas las reglas de descuento activas, ordenadas por prioridad
+  // Obtener las reglas de descuento activas que aplican a ESTE evento,
+  // ordenadas por prioridad. Un descuento sin eventos asociados es global
+  // y aplica a todos; si tiene eventos, solo aplica a esos.
   const reglasDescuento = await prisma.descuento.findMany({
     where: {
       activo: true,
+      OR: [
+        { eventos: { none: {} } },
+        { eventos: { some: { id: eventoId } } },
+      ],
     },
     include: {
       organizacion: true,
@@ -269,6 +279,7 @@ export async function calcularDescuentos(
         nombre: nombreDescuento,
         porcentaje,
         monto,
+        quienAsume: regla.quienAsume ?? "AMBOS",
       };
 
       if (regla.esAcumulable) {
@@ -279,24 +290,36 @@ export async function calcularDescuentos(
     }
   }
 
-  // Lógica de aplicación de descuentos
-  if (descuentosNoAcumulables.length > 0) {
-    // Si hay descuentos no acumulables, elegir el de mayor porcentaje
-    console.log('Descuentos no acumulables encontrados:', descuentosNoAcumulables);
-    const mejorDescuento = descuentosNoAcumulables.reduce((mejor, actual) =>
-      actual.porcentaje > mejor.porcentaje ? actual : mejor
-    );
-    console.log('Mejor descuento seleccionado:', mejorDescuento);
-    descuentos.push(mejorDescuento);
-    totalDescuentoPorcentaje = mejorDescuento.porcentaje;
-  } else if (descuentosAcumulables.length > 0) {
-    // Si solo hay acumulables, sumarlos todos
-    descuentos.push(...descuentosAcumulables);
-    totalDescuentoPorcentaje = descuentosAcumulables.reduce((sum, d) => sum + d.porcentaje, 0);
-  }
+  // Un descuento "no acumulable" no se suma con los demas, pero eso no
+  // significa que anule a los acumulables: hay que quedarse con la opcion
+  // que mas le convenga a la persona.
+  //
+  //   opcion A: la suma de todos los acumulables
+  //   opcion B: el mejor de los no acumulables, solo
+  //
+  // Antes se elegia B con solo existir un no acumulable, aunque A fuera
+  // mayor, y se le terminaba cobrando de mas.
+  const totalAcumulables = descuentosAcumulables.reduce(
+    (sum, d) => sum + d.porcentaje,
+    0
+  );
+  const mejorNoAcumulable =
+    descuentosNoAcumulables.length > 0
+      ? descuentosNoAcumulables.reduce((mejor, actual) =>
+          actual.porcentaje > mejor.porcentaje ? actual : mejor
+        )
+      : null;
 
-  console.log('Descuentos finales aplicados:', descuentos);
-  console.log('Total descuento porcentaje:', totalDescuentoPorcentaje);
+  if (mejorNoAcumulable && mejorNoAcumulable.porcentaje > totalAcumulables) {
+    descuentos.push(mejorNoAcumulable);
+    totalDescuentoPorcentaje = mejorNoAcumulable.porcentaje;
+  } else if (descuentosAcumulables.length > 0) {
+    descuentos.push(...descuentosAcumulables);
+    totalDescuentoPorcentaje = totalAcumulables;
+  } else if (mejorNoAcumulable) {
+    descuentos.push(mejorNoAcumulable);
+    totalDescuentoPorcentaje = mejorNoAcumulable.porcentaje;
+  }
 
   // Comparar promoción vs descuentos del usuario
   // Limitamos el descuento total del usuario a 50% máximo

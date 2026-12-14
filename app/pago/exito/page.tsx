@@ -8,12 +8,13 @@ import { prisma } from "@/lib/prisma";
 export const dynamic = "force-dynamic";
 import { redirect } from "next/navigation";
 import { calcularDistribucionReal } from "@/lib/distribucion";
-import { NIVELES, calcularNivel } from "@/lib/constants";
+import { NIVELES } from "@/lib/constants";
+import { verificarOrden } from "@/lib/pagos/ordenes";
 
 export default async function PagoExitoPage({
   searchParams,
 }: {
-  searchParams: Promise<{ payment_id?: string; external_reference?: string }>;
+  searchParams: Promise<{ orden?: string; payment_id?: string }>;
 }) {
   const resolvedSearchParams = await searchParams;
   const session = await auth();
@@ -22,10 +23,28 @@ export default async function PagoExitoPage({
     redirect("/");
   }
 
-  // Obtener el último pago del usuario
+  // Si venimos de pagar una orden, confirmarla con la pasarela: el aviso
+  // puede no haber llegado todavia.
+  const { orden: ordenId, payment_id: pagoId } = resolvedSearchParams;
+  if (ordenId) {
+    const propia = await prisma.orden.findFirst({
+      where: { id: ordenId, usuarioId: session.user.id },
+    });
+    if (!propia) redirect("/mis-bonos");
+    let estado = propia.estado;
+    try {
+      estado = (await verificarOrden(propia.id, pagoId))?.estado ?? estado;
+    } catch (error) {
+      console.error("Error verificando la orden:", error);
+    }
+    if (estado !== "APROBADA") redirect(`/pago/pendiente?orden=${propia.id}`);
+  }
+
   const ultimoPago = await prisma.pago.findFirst({
     where: {
       usuarioId: session.user.id,
+      estado: "APPROVED",
+      ...(ordenId ? { ordenId } : {}),
     },
     orderBy: {
       createdAt: "desc",
