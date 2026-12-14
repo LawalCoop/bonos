@@ -1,4 +1,5 @@
 import { getConfig } from '@/lib/config'
+import { estadoPasarelas } from '@/lib/pagos/pasarelas'
 
 export const dynamic = "force-dynamic";
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -7,7 +8,7 @@ import { NivelesConfig } from '@/components/admin/niveles-config'
 import { Zap } from 'lucide-react'
 
 export default async function AdminConfigPage() {
-  const config = await getConfig()
+  const [config, pasarelas] = await Promise.all([getConfig(), estadoPasarelas()])
 
   return (
     <div className="space-y-4 md:space-y-6">
@@ -25,7 +26,7 @@ export default async function AdminConfigPage() {
           <CardTitle className="text-base md:text-lg">Configuración General</CardTitle>
         </CardHeader>
         <CardContent className="p-3 md:p-6 pt-0">
-          <ConfigForm config={config} />
+          <ConfigForm config={config} pasarelas={pasarelas} />
         </CardContent>
       </Card>
 

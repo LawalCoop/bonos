@@ -45,15 +45,12 @@ export async function PUT(req: NextRequest) {
     }
 
     const body = await req.json()
-    console.log('📝 Datos recibidos:', body)
 
     // Obtener la configuración actual
     const currentConfig = await getConfig()
-    console.log('🔍 Config actual ID:', currentConfig.id)
 
     // Filtrar solo los campos actualizables (excluir id, createdAt, updatedAt)
     const { id, createdAt, updatedAt, ...updateData } = body
-    console.log('✏️ Datos a actualizar:', updateData)
 
     // Actualizar la configuración
     const updatedConfig = await prisma.configuracion.update({
@@ -64,11 +61,9 @@ export async function PUT(req: NextRequest) {
     // Invalidar caché
     invalidateConfigCache()
 
-    console.log('✅ Configuración actualizada correctamente')
     return NextResponse.json(updatedConfig)
   } catch (error) {
     console.error('❌ Error al actualizar configuración:', error)
-    console.error('Error completo:', JSON.stringify(error, null, 2))
     return NextResponse.json(
       { error: 'Error al actualizar configuración', details: error instanceof Error ? error.message : 'Unknown error' },
       { status: 500 }

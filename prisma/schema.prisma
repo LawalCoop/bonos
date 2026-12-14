@@ -103,6 +103,7 @@ model Evento {
   descuentos     Descuento[] @relation("DescuentoEventos")
   bonos          Bono[]
   ventasExternas VentaExterna[]
+  ordenes        Orden[]
   notificaciones Notificacion[]
   objetivos      EventoObjetivo[]
   gastos         GastoEvento[]
@@ -239,15 +240,70 @@ model VentaExterna {
   @@index([dni])
 }
 
-model Pago {
-  id             String   @id @default(cuid())
-  mercadoPagoId  String   @unique
-  monto          Float
-  estado         String   @default("PENDING") // PENDING, APPROVED, REJECTED
-  metodoPago     String?
-  metadata       Json?
+// Intencion de cobro. Se guarda antes de mandar a nadie a pagar, para saber
+// quien compra que cuando la pasarela confirme.
+model Orden {
+  id        String @id @default(cuid())
+  proveedor String // MERCADOPAGO, BPN, EFECTIVO, TRANSFERENCIA, OTRO
+  canal     String @default("WEB") // WEB, PUERTA, MANUAL
+  estado    String @default("PENDIENTE") // PENDIENTE, APROBADA, RECHAZADA, VENCIDA, REVISION, DEVUELTA, ERROR
+
+  eventoId String
+  evento   Evento @relation(fields: [eventoId], references: [id], onDelete: Cascade)
 
   usuarioId String?
+  email     String?
+  nombre    String?
+  telefono  String?
+
+  cantidad    Int
+  monto       Float
+  precioLista Float?
+  descuentos  Json
+
+  // Datos del lado de la pasarela
+  proveedorOrdenId String? // uuid de BPN o id de preferencia de MP
+  proveedorNumero  String?
+  checkoutUrl      String? @db.Text
+  estadoProveedor  String? // ultimo estado informado, tal cual vino
+  nota             String? @db.Text
+
+  creadaPor String? // admin que cargo la venta
+  venceEn   DateTime?
+
+  pagos Pago[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([eventoId, estado])
+  @@index([estado, createdAt])
+  @@index([proveedor, proveedorOrdenId])
+}
+
+model Pago {
+  id              String @id @default(cuid())
+  // La columna conserva su nombre viejo para que la migracion sea solo aditiva.
+  proveedorPagoId String @map("mercadoPagoId")
+  proveedor       String @default("MERCADOPAGO")
+  canal           String @default("WEB")
+  monto           Float
+  estado          String @default("PENDING") // APPROVED, DUPLICADO, DEVUELTO
+  metodoPago      String?
+  metadata        Json?
+
+  comision         Float?
+  comisionEstimada Boolean @default(false)
+
+  devueltoEn     DateTime?
+  devueltoPor    String?
+  devueltoMotivo String?
+
+  usuarioId String?
+  eventoId  String?
+
+  ordenId String?
+  orden   Orden?  @relation(fields: [ordenId], references: [id], onDelete: SetNull)
 
   // Relaciones
   bonos Bono[]
@@ -255,8 +311,10 @@ model Pago {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  @@index([mercadoPagoId])
+  @@unique([proveedor, proveedorPagoId])
   @@index([estado])
+  @@index([createdAt])
+  @@index([eventoId])
 }
 
 // ============================================
@@ -567,6 +625,11 @@ model Configuracion {
   // Mercado Pago
   mercadoPagoAccessToken String?
   mercadoPagoPublicKey   String?
+
+  // Pasarelas habilitadas para cobrar online
+  mercadoPagoActivo     Boolean @default(true)
+  bpnActivo             Boolean @default(true)
+  bpnComisionPorcentaje Float   @default(0) // solo para estimar en reportes
 
   // SEO
   metaTitle       String?
